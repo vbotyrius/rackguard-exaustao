@@ -1,0 +1,184 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RackGuard - Exaustão de Emergência</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    font-family: Arial, sans-serif;
+    background: #101827; color: #f1f5f9;
+  }
+  main { max-width: 850px; margin: auto; }
+  h1 { margin-bottom: 8px; }
+  .muted { color: #a8b4c7; }
+  .panel {
+    background: #1e293b; border: 1px solid #334155;
+    border-radius: 14px; padding: 20px; margin: 18px 0;
+  }
+  .status {
+    text-align: center; padding: 26px;
+    border-radius: 12px; background: #14532d;
+  }
+  .status.danger { background: #7f1d1d; }
+  .status h2 { font-size: 30px; margin: 10px 0; }
+  .sensor {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 16px 0; border-bottom: 1px solid #334155;
+  }
+  .sensor:last-child { border-bottom: none; }
+  .sensor label { flex: 1; cursor: pointer; }
+  input { width: 22px; height: 22px; accent-color: #38bdf8; }
+  .pill {
+    display: inline-block; border-radius: 20px;
+    padding: 5px 10px; background: #334155; font-size: 13px;
+  }
+  button {
+    padding: 12px 16px; margin: 5px 5px 0 0;
+    border: 0; border-radius: 8px; cursor: pointer;
+    font-weight: bold; background: #38bdf8; color: #082f49;
+  }
+  button.secondary { background: #334155; color: white; }
+  code { color: #7dd3fc; overflow-wrap: anywhere; }
+  @media(max-width: 500px) {
+    body { padding: 12px; }
+    .panel { padding: 15px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>🖥️ RackGuard</h1>
+  <p class="muted">Sistema de monitoramento de exaustão de emergência</p>
+
+  <section class="panel">
+    <div id="status" class="status" role="status" aria-live="polite">
+      <div>VENTILAÇÃO DE EMERGÊNCIA</div>
+      <h2 id="output">DESLIGADA</h2>
+      <div id="alarm">🔕 Alarme inativo</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Entradas digitais</h2>
+    <div class="sensor">
+      <label for="A"><strong>A — Sensor de fumaça</strong><br>
+        <span class="muted" id="aText">Ambiente normal</span>
+      </label>
+      <input id="A" type="checkbox" aria-label="Sensor de fumaça">
+    </div>
+    <div class="sensor">
+      <label for="B"><strong>B — Sensor de temperatura</strong><br>
+        <span class="muted" id="bText">Temperatura normal</span>
+      </label>
+      <input id="B" type="checkbox" aria-label="Sensor de temperatura">
+    </div>
+    <div class="sensor">
+      <label for="C"><strong>C — Chave de manutenção</strong><br>
+        <span class="muted" id="cText">Modo automático</span>
+      </label>
+      <input id="C" type="checkbox" aria-label="Modo de manutenção">
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Diagnóstico em tempo real</h2>
+    <p>Entradas A, B, C: <strong id="inputs">0, 0, 0</strong></p>
+    <p>Expressão: <code>S = A OR (B AND NOT C)</code></p>
+    <p>Saída S: <strong id="result">0</strong></p>
+    <p id="explanation" aria-live="polite">Operação normal.</p>
+    <button id="reset" class="secondary">Resetar</button>
+    <button id="test">Simular fumaça</button>
+  </section>
+
+  <section class="panel">
+    <h2>Tabela-verdade</h2>
+    <div style="overflow-x:auto">
+      <table style="width:100%;text-align:center;border-collapse:collapse">
+        <thead>
+          <tr><th>A</th><th>B</th><th>C</th><th>S</th></tr>
+        </thead>
+        <tbody id="truthTable"></tbody>
+      </table>
+    </div>
+  </section>
+  <p class="muted">Simulação educacional. Não controla equipamentos físicos.</p>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const inputs = ["A", "B", "C"];
+
+function calculate(a, b, c) {
+  return Number(Boolean(a || (b && !c)));
+}
+
+function update() {
+  const a = $("A").checked;
+  const b = $("B").checked;
+  const c = $("C").checked;
+  const s = calculate(a, b, c);
+
+  $("aText").textContent = a ? "Fumaça detectada" : "Ambiente normal";
+  $("bText").textContent = b ? "Temperatura crítica" : "Temperatura normal";
+  $("cText").textContent = c ? "Manutenção ativa" : "Modo automático";
+
+  $("inputs").textContent = [a,b,c].map(Number).join(", ");
+  $("result").textContent = s;
+  $("output").textContent = s ? "ACIONADA" : "DESLIGADA";
+  $("alarm").textContent = s ? "🚨 Alarme ativo" : "🔕 Alarme inativo";
+  $("status").classList.toggle("danger", Boolean(s));
+
+  let message;
+  if (a) {
+    message = "Prioridade absoluta: fumaça detectada. A exaustão é acionada mesmo durante a manutenção.";
+  } else if (b && !c) {
+    message = "Superaquecimento sem manutenção ativa. Exaustão acionada.";
+  } else if (b && c) {
+    message = "Acionamento térmico inibido durante a manutenção.";
+  } else {
+    message = "Nenhuma condição de emergência ativa.";
+  }
+  $("explanation").textContent = message;
+}
+
+function buildTruthTable() {
+  const tbody = $("truthTable");
+  for (let a = 0; a <= 1; a++) {
+    for (let b = 0; b <= 1; b++) {
+      for (let c = 0; c <= 1; c++) {
+        const s = calculate(a, b, c);
+        const tr = document.createElement("tr");
+        [a,b,c,s].forEach(value => {
+          const td = document.createElement("td");
+          td.textContent = value;
+          td.style.padding = "10px";
+          td.style.borderTop = "1px solid #334155";
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      }
+    }
+  }
+}
+
+inputs.forEach(id => $(id).addEventListener("change", update));
+
+$("reset").addEventListener("click", () => {
+  inputs.forEach(id => $(id).checked = false);
+  update();
+});
+
+$("test").addEventListener("click", () => {
+  $("A").checked = true;
+  update();
+});
+
+buildTruthTable();
+update();
+</script>
+</body>
+</html>
